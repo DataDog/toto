@@ -27,8 +27,7 @@ import unit_scaling.functional as _U_upstream
 from unit_scaling.constraints import apply_constraint
 from unit_scaling.functional import *  # noqa: F401,F403
 
-from .scale import scale_bwd, scale_fwd
-
+from .scale import _scale_linear_weight, scale_bwd, scale_fwd
 
 # Global gradient accumulation steps — set once at script startup.
 GRAD_ACCUMULATION_STEPS = 1
@@ -179,7 +178,7 @@ def linear(
         )
 
     input = scale_bwd(input, grad_input_scale)
-    weight = scale_bwd(weight, grad_weight_scale)
+    weight = _scale_linear_weight(input, weight, grad_weight_scale)
     bias = scale_bwd(bias, grad_bias_scale) if bias is not None else None
     output = F.linear(input, weight, bias)
     return scale_fwd(output, output_scale)
