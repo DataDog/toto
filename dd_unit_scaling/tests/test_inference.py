@@ -46,6 +46,18 @@ def test_transposed_batch_matches_frozen_weights(mode):
         assert torch.equal(linear(x, w, None), linear(x, w.detach(), None))
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+def test_sliced_cuda_weight_matches_aligned_copy():
+    rng = torch.Generator(device="cuda").manual_seed(42)
+    x = torch.randn(16, 512, device="cuda", dtype=torch.float16, generator=rng)
+    w = torch.randn(1 + 768 * 512, device="cuda", dtype=torch.float16, generator=rng)[1:].view(768, 512)
+    bias = torch.randn(768, device="cuda", dtype=torch.float16, generator=rng)
+    with torch.inference_mode():
+        expected = linear(x, w.clone(), bias)
+        assert torch.equal(linear(x, w, bias), expected)
+        assert torch.equal(linear(x, torch.from_dlpack(w), bias), expected)
+
+
 def test_inference_accepts_sparse_csr_weights():
     x = torch.ones(2, 4)
     weight = torch.eye(4)

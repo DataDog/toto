@@ -51,11 +51,13 @@ def scale_bwd(input: torch.Tensor, scale: float) -> torch.Tensor:
 
 
 def _scale_linear_weight(input: torch.Tensor, weight: torch.Tensor, scale: float) -> torch.Tensor:
-    """Allow a read-only linear weight to share storage during inference."""
-    # A view retains requires_grad. For a noncontiguous batch this can change which
-    # matrix multiplication PyTorch selects and how it rounds the result.
+    """Allow a read-only CPU linear weight to share storage during inference."""
+    # Reusing a misaligned CUDA weight can change matmul rounding even when
+    # it is contiguous. On CPU, a view retains requires_grad, which can
+    # change matmul rounding for a noncontiguous batch.
     if (
         not torch.is_grad_enabled()
+        and weight.device.type == "cpu"
         and weight.layout == torch.strided
         and weight.is_floating_point()
         and weight.is_contiguous()
