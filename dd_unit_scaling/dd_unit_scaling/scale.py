@@ -38,9 +38,31 @@ class _ScaledGrad(torch.autograd.Function):
 
 def scale_fwd(input: torch.Tensor, scale: float) -> torch.Tensor:
     """Scale a tensor in the forward pass only (gradient is unchanged)."""
+    if not torch.is_grad_enabled():
+        return _ScaledGrad.forward(input, scale, 1.0)
     return _ScaledGrad.apply(input, scale, 1.0)  # type: ignore[return-value]
 
 
 def scale_bwd(input: torch.Tensor, scale: float) -> torch.Tensor:
     """Scale a tensor's gradient in the backward pass only (forward is identity)."""
+    if not torch.is_grad_enabled():
+        return _ScaledGrad.forward(input, 1.0, scale)
     return _ScaledGrad.apply(input, 1.0, scale)  # type: ignore[return-value]
+
+
+def _scale_linear_weight(input: torch.Tensor, weight: torch.Tensor, scale: float) -> torch.Tensor:
+    """Allow a read-only CPU linear weight to share storage during inference."""
+    # Reusing a misaligned CUDA weight can change matmul rounding even when
+    # it is contiguous. On CPU, a view retains requires_grad, which can
+    # change matmul rounding for a noncontiguous batch.
+    if (
+        not torch.is_grad_enabled()
+        and weight.device.type == "cpu"
+        and weight.layout == torch.strided
+        and weight.is_floating_point()
+        and weight.is_contiguous()
+        and (not weight.requires_grad or input.is_contiguous())
+    ):
+        # A view keeps autocast from reusing a stale cast of a leaf parameter.
+        return weight.view_as(weight)
+    return scale_bwd(weight, scale)
